@@ -1,0 +1,57 @@
+version: '3.8'
+services:
+  db:
+    container_name: db_chronotask
+    image: mariadb:latest
+    restart: always
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+      MARIADB_PASSWORD: ${DB_USER_PASSWORD}
+      MARIADB_USER: ${DB_USER}
+      MARIADB_DATABASE: ${DB_NAME}
+    networks:
+      - chronotask_db_network
+    volumes:
+      - chronotask_db_volume:/var/lib/mysql
+    healthcheck:
+      test: [ "CMD", "healthcheck.sh", "--connect", "--innodb_initialized" ]
+      start_period: 10s
+      interval: 10s
+      timeout: 5s
+      retries: 3
+  backend:
+    container_name: backend_chronotask
+    build: ./backend
+    ports:
+      - 8000:8000
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - chronotask_db_network
+      - chronotask_front_network
+    environment:
+      - DATABASE_URL=mysql+pymysql://${DB_USER}:${DB_USER_PASSWORD}@${DB_HOST}:${DB_PORT}/${DB_NAME}
+  frontend:
+    container_name: frontend_chronotask
+    build:
+      context: ./frontend
+      args:
+        - VITE_API_URL=/api
+    depends_on:
+      backend:
+        condition: service_started
+    ports:
+      - 8080:80
+    networks:
+      - chronotask_front_network
+
+networks:
+  chronotask_db_network:
+    driver: bridge
+    internal: true
+  chronotask_front_network:
+    driver: bridge
+
+volumes:
+  chronotask_db_volume:
